@@ -8,12 +8,16 @@ const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],roo
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,seg=(x,a,b)=>clamp((x-a)/(b-a)),ease=t=>t*t*(3-2*t),out=t=>1-(1-t)**3,rad=Math.PI/180
 const Y='#ffb514',R='#f23d1d',B='#1b3fc4',P='#f2ebdc',K='#1d1c1b'
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches||/[?&]still/.test(location.search)
-let gl;if(!still)try{gl=new T.WebGLRenderer({canvas:$('#gl'),antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){}
+let gl;if(!still)try{gl=new T.WebGLRenderer({canvas:$('#gl'),antialias:false,depth:false,alpha:true,powerPreference:'high-performance'})}catch(e){}
 if(gl)root.classList.add('live'),Promise.race([Promise.all([document.fonts.load('800 40px Anek'),document.fonts.load('500 17px Anek')]),new Promise(r=>setTimeout(r,1500))]).then(start)
 
 function start(){
 const coarse=matchMedia('(pointer: coarse)').matches
 let dprCap=coarse?1.6:1.75
+/* Draw into our own multisampled buffer and copy it across: the browser's built-in one drops draws on some NVIDIA + OpenGL setups. */
+const buf=new T.WebGLRenderTarget(4,4,{samples:4,colorSpace:T.SRGBColorSpace,internalFormat:'RGBA8'});buf.isXRRenderTarget=true // = tone map and encode as if this were the screen
+const copyS=new T.Scene(),copyM=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{t:{value:buf.texture}},blending:T.NoBlending,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D t;varying vec2 q;void main(){gl_FragColor=texture2D(t,q);}'}));copyM.frustumCulled=false;copyS.add(copyM)
+const present=()=>{gl.setRenderTarget(buf);gl.render(scene,cam);gl.setRenderTarget(null);gl.render(copyS,cam)}
 gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFShadowMap;gl.toneMapping=T.NeutralToneMapping;gl.toneMappingExposure=1.02;gl.setClearColor(0,0)
 const scene=new T.Scene(),VH=10,FOV=26,DIST=VH/2/Math.tan(FOV/2*rad),cam=new T.PerspectiveCamera(FOV,1,4,60)
 let W=16,portrait=false,w=1,h=1
@@ -124,7 +128,7 @@ const D=desk(),mates=[D.scale,D.eraser,D.sharpener,D.pen,...D.art];mates.forEach
 let gradeLines=null,heroEnd,byeEnd
 function size(){
   w=innerWidth;h=$('.stage').clientHeight||innerHeight
-  const d=Math.min(devicePixelRatio||1,dprCap);gl.setPixelRatio(d);gl.setSize(w,h,false);U.res.value.set(gl.domElement.width,gl.domElement.height)
+  const d=Math.min(devicePixelRatio||1,dprCap);gl.setPixelRatio(d);gl.setSize(w,h,false);buf.setSize(gl.domElement.width,gl.domElement.height);U.res.value.set(gl.domElement.width,gl.domElement.height)
   $('#gl').style.height=h+'px'
   cam.aspect=w/h;cam.updateProjectionMatrix();W=VH*w/h;portrait=w/h<.85
   const m=portrait?.42:.75,inn=W-2*m
@@ -192,7 +196,7 @@ function writeGrade(clear){
   const pts=layout(l);job={k:0,w:l[0].h*(portrait?.62:.36),pts,lines:(scribble(pts)),i:0,dur:1.5};job.lines.sort((a,b)=>a[1][2]-b[1][2]);wrote=1
 }
 $('#rub').onclick=()=>{const n=portrait?9:8,p=[];for(let i=0;i<=n;i++)p.push([(i%2?1:-1)*W*.5,lerp(4.4,portrait?-2.6:-3.4,i/n)]);job={rub:true,k:0,p,last:p[0],dur:1.7};dirty=300}
-$('#save').onclick=()=>{pen.visible=false;gl.render(scene,cam);const c=document.createElement('canvas'),g=gl.domElement;c.width=g.width;c.height=g.height;const x=c.getContext('2d');x.drawImage(g,0,0);pen.visible=true
+$('#save').onclick=()=>{pen.visible=false;present();const c=document.createElement('canvas'),g=gl.domElement;c.width=g.width;c.height=g.height;const x=c.getContext('2d');x.drawImage(g,0,0);pen.visible=true
   x.fillStyle=K;const f=Math.max(14,c.width/90);x.font=`600 ${f}px Anek,sans-serif`;x.fillText(`Drawn with a ${GR[grade][0]} in an unofficial concept by Lakshay Jain, not affiliated with Hindustan Pencils`,f*1.5,c.height-f*1.5,c.width-f*3)
   c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-pencil-drawing.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)});dirty=6}
 
@@ -344,7 +348,7 @@ function draw(dt){
     else{const f=(k,p,y,ax)=>{const c=g(p,y);at(partEls[k],c[0]+(ax?-18:18),c[1],ax)}
       f('coat','coatA',9.45,0);f('wood','woodA',.1,1);f('core','core',.1,1)
       let c=g('ferrule',9.7);at(partEls.ferrule,c[0],c[1]+44,.3,0);c=g('eraser',10.4);at(partEls.eraser,c[0],c[1]-40,.3,1)}}}
-  gl.render(scene,cam)
+  present()
 }
 
 /* desk: scripted drops, plus a nudge from the pointer */
