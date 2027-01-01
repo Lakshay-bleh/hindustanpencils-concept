@@ -235,7 +235,7 @@ function frame(now){
   ptr.sx+=(ptr.x-ptr.sx)*(1-Math.exp(-dt*7));ptr.sy+=(ptr.y-ptr.sy)*(1-Math.exp(-dt*7))
   draw(dt);stat.n++;stat.s=s
   // drop resolution before dropping frames
-  if(real<200){slow=lerp(slow,real,.05);if(++frames>90&&slow>24&&dprCap>1){dprCap=Math.max(1,dprCap-.25);frames=0;slow=16;size()}}
+  if(real<400){slow=lerp(slow,Math.min(real,100),.05);if((++frames>90||frames>25&&slow>40)&&slow>24&&dprCap>1){dprCap=Math.max(1,dprCap-(slow>40?.5:.25));frames=0;slow=16;size()}}
 }
 
 function draw(dt){
